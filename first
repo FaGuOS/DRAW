@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>角度お題ツール（球体背景付き）</title>
+<style>
+  body { font-family: sans-serif; text-align: center; background: #f2f2f2; margin: 0; padding: 0; }
+  #home, #draw, #result { display: none; padding: 10px; }
+  .active { display: block; }
+  .input-row { margin: 10px; }
+  input { width: 70px; text-align: center; font-size: 1.1em; padding: 5px; }
+  button { margin: 5px; padding: 8px 14px; font-size: 1.1em; }
+  canvas { background: white; border: 1px solid #ccc; max-width: 100%; height: auto; }
+  #timerDisplay { font-size: 1.3em; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<!-- ホーム画面 -->
+<div id="home" class="active">
+  <h1>角度お題ツール</h1>
+  <div class="input-row">
+    X角度: <input id="xAngle" type="number" min="0" max="360">
+    <button onclick="randomValue('xAngle')">🎲</button>
+  </div>
+  <div class="input-row">
+    Y角度: <input id="yAngle" type="number" min="0" max="360">
+    <button onclick="randomValue('yAngle')">🎲</button>
+  </div>
+  <div>
+    <label><input type="checkbox" id="withTimer"> タイマーを表示する</label>
+  </div>
+  <button onclick="startDrawing()">スタート</button>
+</div>
+
+<!-- 描画画面 -->
+<div id="draw">
+  <div style="margin-bottom:8px;">
+    <button onclick="goHome()">← ホーム</button>
+    <button id="pauseBtn" onclick="togglePause()">⏸ 一時停止</button>
+    <button onclick="finishDrawing()">✔ 描写完了</button>
+    <button onclick="togglePressureless()">🛑 プレッシャーレス</button>
+    <span id="timerDisplay" style="float:right;"></span>
+  </div>
+  <canvas id="canvas" width="350" height="350"></canvas>
+</div>
+
+<!-- リザルト画面 -->
+<div id="result">
+  <h2 id="finalTime"></h2>
+  <p>お疲れ様でした。</p>
+  <button onclick="goHome()">ホームへ戻る</button>
+</div>
+
+<script>
+let currentX = 0, currentY = 0;
+let startTime = 0, elapsed = 0, timerInterval;
+let paused = false;
+let showTimer = false;
+
+function showScreen(id) {
+  document.querySelectorAll("#home, #draw, #result").forEach(e => e.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+
+function randomValue(id) {
+  document.getElementById(id).value = Math.floor(Math.random() * 361);
+}
+
+function startDrawing() {
+  const x = document.getElementById("xAngle").value;
+  const y = document.getElementById("yAngle").value;
+  if (x === "" || y === "") {
+    alert("X角度とY角度の両方を入力してください。");
+    return;
+  }
+  currentX = parseFloat(x);
+  currentY = parseFloat(y);
+  showTimer = document.getElementById("withTimer").checked;
+
+  showScreen("draw");
+  drawSphere(currentX, currentY);
+  if (showTimer) {
+    startTime = performance.now();
+    elapsed = 0;
+    paused = false;
+    document.getElementById("timerDisplay").style.visibility = "visible";
+    timerInterval = setInterval(updateTimer, 10);
+  } else {
+    document.getElementById("timerDisplay").style.visibility = "hidden";
+  }
+}
+
+function updateTimer() {
+  if (!paused) {
+    elapsed = (performance.now() - startTime) / 1000;
+    document.getElementById("timerDisplay").textContent = elapsed.toFixed(2) + "s";
+  }
+}
+
+function togglePause() {
+  paused = !paused;
+  if (!paused) {
+    startTime = performance.now() - elapsed * 1000;
+    document.getElementById("pauseBtn").textContent = "⏸ 一時停止";
+  } else {
+    document.getElementById("pauseBtn").textContent = "▶ 再開";
+  }
+}
+
+function togglePressureless() {
+  document.getElementById("timerDisplay").style.color =
+    document.getElementById("timerDisplay").style.color === "black" ? "" : "black";
+}
+
+function drawSphere(xDeg, yDeg) {
+  const canvas = document.getElementById("canvas");
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const cx = canvas.width / 2;
+  const cy = canvas.height / 2;
+  const r = 120;
+
+  // 球体本体
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.strokeStyle = "#aaa";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // ガイド線（緯線・経線）
+  ctx.strokeStyle = "#ddd";
+  for (let lat = -60; lat <= 60; lat += 30) {
+    const latR = lat * Math.PI / 180;
+    const ry = r * Math.cos(latR);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + r * Math.sin(latR), ry, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  for (let lon = 0; lon < 180; lon += 30) {
+    const lonR = lon * Math.PI / 180;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, r * Math.sin(lonR), r, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // 矢印計算
+  const radX = xDeg * Math.PI / 180;
+  const radY = yDeg * Math.PI / 180;
+  const x3 = r * Math.cos(radY) * Math.sin(radX);
+  const y3 = r * Math.sin(radY);
+  const z3 = r * Math.cos(radY) * Math.cos(radX);
+
+  const thickness = 4 + (z3 / r) * 8;
+  const endX = cx + x3;
+  const endY = cy - y3;
+
+  // 矢印描画
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(endX, endY);
+  ctx.strokeStyle = "#333";
+  ctx.lineWidth = thickness;
+  ctx.stroke();
+
+  // 矢印先端
+  ctx.beginPath();
+  ctx.arc(endX, endY, 5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function finishDrawing() {
+  if (!showTimer) {
+    goHome();
+    return;
+  }
+  clearInterval(timerInterval);
+  document.getElementById("finalTime").textContent = elapsed.toFixed(2) + " 秒";
+  showScreen("result");
+}
+
+function goHome() {
+  clearInterval(timerInterval);
+  showScreen("home");
+}
+</script>
+</body>
+</html>
